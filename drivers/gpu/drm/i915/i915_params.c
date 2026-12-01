@@ -141,6 +141,11 @@ i915_param_named(enable_debug_only_api, bool, 0400,
 i915_param_named_unsafe(xelp_enable_ccs, int, 0400,
 	"Control experimental CCS on Xe_LP platforms");
 
+i915_param_named_unsafe(vf_init_engine_reset, bool, 0400,
+	"SR-IOV VF: force a GuC engine reset (fake watchdog) on every engine before recording the "
+	"default context state at probe. Can reset the whole GT and wedge other VFs on the same "
+	"device. (default: false)");
+
 static void _param_print_bool(struct drm_printer *p, const char *name,
 			      bool val)
 {

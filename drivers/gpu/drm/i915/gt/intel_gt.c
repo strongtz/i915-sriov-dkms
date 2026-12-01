@@ -642,7 +642,12 @@ static int __engines_record_defaults(struct intel_gt *gt)
 		 * the defaults. This guarantees a clean engine and avoids
 		 * inheriting stale state left behind by a previous VF.
 		 */
-		if (IS_SRIOV_VF(gt->i915)) {
+		/*
+		 * Opt-in only: the forced reset is not contained to this VF. When
+		 * the GuC fails to reset the single engine it escalates to a full
+		 * GT reset on the PF, which wedges every other VF running work.
+		 */
+		if (IS_SRIOV_VF(gt->i915) && gt->i915->params.vf_init_engine_reset) {
 			err = emit_fake_watchdog(rq);
 			if (err)
 				goto err_rq;
