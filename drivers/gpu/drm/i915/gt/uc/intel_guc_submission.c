@@ -5393,6 +5393,63 @@ int intel_guc_context_reset_process_msg(struct intel_guc *guc,
 	return 0;
 }
 
+int intel_guc_memory_cat_error_process_msg(struct intel_guc *guc,
+					   const u32 *msg, u32 len)
+{
+	struct intel_context *ce;
+	unsigned long flags;
+	u32 guc_id;
+	u32 type = INTEL_GUC_CAT_ERR_TYPE_INVALID;
+
+	if (unlikely(!len || len > 2)) {
+		guc_err(guc, "Invalid memory CAT error length %u\n", len);
+		return -EPROTO;
+	}
+
+	guc_id = msg[0];
+	if (len == 2)
+		type = msg[1];
+
+	if (guc_id == U32_MAX) {
+		/*
+		 * GuC uses 0xffffffff (GUC_ID_UNKNOWN) when it cannot map the
+		 * CAT fault to any PF/VF context; in SR-IOV mode only the PF is
+		 * notified.
+		 */
+		if (type != INTEL_GUC_CAT_ERR_TYPE_INVALID)
+			guc_err_ratelimited(guc,
+					    "Memory CAT error [%u] reported by GuC!\n",
+					    type);
+		else
+			guc_err_ratelimited(guc,
+					    "Memory CAT error reported by GuC!\n");
+		return 0;
+	}
+
+	xa_lock_irqsave(&guc->context_lookup, flags);
+	ce = g2h_context_lookup(guc, guc_id);
+	if (ce)
+		intel_context_get(ce);
+	xa_unlock_irqrestore(&guc->context_lookup, flags);
+
+	if (unlikely(!ce))
+		return -EPROTO;
+
+	if (type != INTEL_GUC_CAT_ERR_TYPE_INVALID)
+		guc_err_ratelimited(guc,
+				    "Engine memory CAT error [%u]: guc_id=0x%x on %s\n",
+				    type, guc_id, ce->engine->name);
+	else
+		guc_err_ratelimited(guc,
+				    "Engine memory CAT error: guc_id=0x%x on %s\n",
+				    guc_id, ce->engine->name);
+
+	guc_handle_context_reset(guc, ce);
+	intel_context_put(ce);
+
+	return 0;
+}
+
 int intel_guc_error_capture_process_msg(struct intel_guc *guc,
 					const u32 *msg, u32 len)
 {
