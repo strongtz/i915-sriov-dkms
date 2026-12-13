@@ -166,6 +166,11 @@ struct intel_guc {
 		 */
 		intel_engine_mask_t reset_fail_mask;
 		/**
+		 * @submission_state.reset_fail_pending: true while a GuC
+		 * engine reset failure is awaiting full GT reset
+		 */
+		bool reset_fail_pending;
+		/**
 		 * @submission_state.sched_disable_delay_ms: schedule
 		 * disable delay, in ms, for contexts
 		 */

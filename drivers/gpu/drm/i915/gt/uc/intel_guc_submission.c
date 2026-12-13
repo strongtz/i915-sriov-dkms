@@ -1912,7 +1912,8 @@ void wake_up_all_tlb_invalidate(struct intel_guc *guc)
 	struct intel_guc_tlb_wait *wait;
 	unsigned long i;
 
-	if (!intel_guc_tlb_invalidation_is_available(guc))
+	if (!HAS_GUC_TLB_INVALIDATION(guc_to_gt(guc)->i915) ||
+	    !intel_guc_is_ready(guc))
 		return;
 
 	xa_lock_irq(&guc->tlb_lookup);
@@ -1957,6 +1958,7 @@ void intel_guc_submission_reset(struct intel_guc *guc, intel_engine_mask_t stall
 	 * G2H message queue; we can release all the blocked waiters.
 	 */
 	wake_up_all_tlb_invalidate(guc);
+	WRITE_ONCE(guc->submission_state.reset_fail_pending, false);
 }
 
 static void guc_cancel_context_requests(struct intel_context *ce)
@@ -2101,7 +2103,8 @@ static int number_mlrc_guc_id(struct intel_guc *guc);
 bool intel_guc_tlb_invalidation_is_available(struct intel_guc *guc)
 {
 	return HAS_GUC_TLB_INVALIDATION(guc_to_gt(guc)->i915) &&
-		intel_guc_is_ready(guc);
+		intel_guc_is_ready(guc) &&
+		!READ_ONCE(guc->submission_state.reset_fail_pending);
 }
 
 static int init_tlb_lookup(struct intel_guc *guc)
@@ -5094,9 +5097,11 @@ static int guc_send_invalidate_tlb(struct intel_guc *guc,
 
 	/*
 	 * Early guard against GT enablement.  TLB invalidation should not be
-	 * attempted if the GT is disabled due to suspend/wedge.
+	 * attempted if the GT is disabled due to suspend/wedge, or if GuC has
+	 * already reported an unrecoverable engine reset failure.
 	 */
-	if (!intel_gt_is_enabled(gt))
+	if (!intel_gt_is_enabled(gt) ||
+	    READ_ONCE(guc->submission_state.reset_fail_pending))
 		return -EINVAL;
 
 	init_waitqueue_head(&_wq.wq);
@@ -5126,6 +5131,16 @@ static int guc_send_invalidate_tlb(struct intel_guc *guc,
 
 	add_wait_queue(&wq->wq, &wait);
 
+	/*
+	 * Pair with writing reset_fail_pending before
+	 * wake_up_all_tlb_invalidate() so we do not send or wait on a dead GuC.
+	 */
+	smp_mb();
+	if (READ_ONCE(guc->submission_state.reset_fail_pending)) {
+		err = -EINVAL;
+		goto out;
+	}
+
 	/* This is a critical reclaim path and thus we must loop here. */
 	err = intel_guc_send_busy_loop(guc, action, size, G2H_LEN_DW_INVALIDATE_TLB, true);
 	if (err)
@@ -5138,7 +5153,8 @@ static int guc_send_invalidate_tlb(struct intel_guc *guc,
 	 * in this case.
 	 */
 	if (!must_wait_woken(&wait, intel_guc_ct_max_queue_time_jiffies()) &&
-	    intel_gt_is_enabled(gt)) {
+	    intel_gt_is_enabled(gt) &&
+	    !READ_ONCE(guc->submission_state.reset_fail_pending)) {
 		guc_err(guc,
 			"TLB invalidation response timed out for seqno %u\n", seqno);
 		err = -ETIME;
@@ -5455,6 +5471,11 @@ static void reset_fail_worker_func(struct work_struct *w)
 				      "GuC failed to reset engine mask=0x%x",
 				      reset_fail_mask);
 	}
+
+	spin_lock_irqsave(&guc->submission_state.lock, flags);
+	if (!guc->submission_state.reset_fail_mask)
+		WRITE_ONCE(guc->submission_state.reset_fail_pending, false);
+	spin_unlock_irqrestore(&guc->submission_state.lock, flags);
 }
 
 int intel_guc_engine_failure_process_msg(struct intel_guc *guc,
@@ -5489,7 +5510,15 @@ int intel_guc_engine_failure_process_msg(struct intel_guc *guc,
 
 	spin_lock_irqsave(&guc->submission_state.lock, flags);
 	guc->submission_state.reset_fail_mask |= engine->mask;
+	WRITE_ONCE(guc->submission_state.reset_fail_pending, true);
 	spin_unlock_irqrestore(&guc->submission_state.lock, flags);
+
+	/*
+	 * GuC dead-loops after reporting an engine reset failure and will not
+	 * answer pending TLB invalidations; release blocked waiters now so
+	 * error capture and reset do not stall for minutes.
+	 */
+	wake_up_all_tlb_invalidate(guc);
 
 	/*
 	 * A GT reset flushes this worker queue (G2H handler) so we must use
