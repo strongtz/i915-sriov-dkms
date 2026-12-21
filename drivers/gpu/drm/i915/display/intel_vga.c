@@ -283,6 +283,7 @@ reset_vgacntr:
 	intel_de_posting_read(display, vga_reg);
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 static unsigned int intel_vga_set_decode(void *data, bool enable_decode)
 {
 	struct intel_display *display = data;
@@ -317,6 +318,41 @@ static unsigned int intel_vga_set_decode(void *data, bool enable_decode)
 
 	return decodes;
 }
+#else
+static unsigned int intel_vga_set_decode(struct pci_dev *pdev, bool enable_decode)
+{
+	struct intel_display *display = to_intel_display(pdev);
+	unsigned int decodes = VGA_RSRC_NORMAL_IO | VGA_RSRC_NORMAL_MEM;
+
+	drm_dbg_kms(display->drm, "%s VGA decode due to VGA arbitration\n",
+		    str_enable_disable(enable_decode));
+
+	/*
+	 * Can't use GMCH_CTRL INTEL_GMCH_VGA_DISABLE to disable VGA
+	 * decode on ILK+ since the register is locked. Instead
+	 * intel_disable_vga() will disable VGA memory decode for the
+	 * iGPU, and here we just need to take care of the IO decode.
+	 * For discrete GPUs we rely on the bridge VGA control.
+	 *
+	 * We can't disable IO decode already in intel_vga_disable()
+	 * because at least some laptops (eg. CTG Dell Latitude E5400)
+	 * will hang during reboot/shutfown with IO decode disabled.
+	 */
+	if (display->platform.dgfx) {
+		if (!enable_decode)
+			intel_pci_bridge_set_vga(pdev, false);
+		else
+			decodes |= VGA_RSRC_LEGACY_IO | VGA_RSRC_LEGACY_MEM;
+	} else {
+		if (!enable_decode)
+			intel_pci_set_io_decode(pdev, false);
+		else
+			decodes |= VGA_RSRC_LEGACY_IO;
+	}
+
+	return decodes;
+}
+#endif
 
 void intel_vga_register(struct intel_display *display)
 {
@@ -332,7 +368,11 @@ void intel_vga_register(struct intel_display *display)
 	 * then we do not take part in VGA arbitration and the
 	 * vga_client_register() fails with -ENODEV.
 	 */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 	ret = vga_client_register(pdev, intel_vga_set_decode, display);
+#else
+	ret = vga_client_register(pdev, intel_vga_set_decode);
+#endif
 	drm_WARN_ON(display->drm, ret && ret != -ENODEV);
 }
 

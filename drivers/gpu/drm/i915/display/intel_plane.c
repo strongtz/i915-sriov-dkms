@@ -480,6 +480,7 @@ intel_plane_colorop_replace_blob(struct intel_plane_state *plane_state,
 	return false;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 static u32
 fixedmatrix_colorop_to_encoding(enum drm_colorop_fixed_matrix_type fm_type)
 {
@@ -515,6 +516,7 @@ fixedmatrix_colorop_to_range(enum drm_colorop_fixed_matrix_type fm_type)
 		return DRM_COLOR_YCBCR_LIMITED_RANGE;
 	}
 }
+#endif
 
 static void
 intel_plane_color_copy_uapi_to_hw_state(struct intel_atomic_state *state,
@@ -528,7 +530,9 @@ intel_plane_color_copy_uapi_to_hw_state(struct intel_atomic_state *state,
 	struct drm_property_blob *blob;
 	struct intel_crtc_state *new_crtc_state = state ?
 		intel_atomic_get_new_crtc_state(state, crtc) : NULL;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 	enum drm_colorop_fixed_matrix_type fm_type;
+#endif
 	bool changed = false;
 	int i = 0;
 
@@ -541,6 +545,7 @@ intel_plane_color_copy_uapi_to_hw_state(struct intel_atomic_state *state,
 		for_each_new_colorop_in_state(&state->base, colorop, new_colorop_state, i) {
 			if (new_colorop_state->colorop == iter_colorop) {
 				intel_colorop = to_intel_colorop(colorop);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 				if (intel_colorop->id == INTEL_PLANE_CB_CSC_FF) {
 					fm_type = new_colorop_state->fixed_matrix_type;
 
@@ -557,6 +562,13 @@ intel_plane_color_copy_uapi_to_hw_state(struct intel_atomic_state *state,
 									    intel_colorop,
 									    blob);
 				}
+#else
+				blob = new_colorop_state->bypass ?
+					NULL : new_colorop_state->data;
+				changed |= intel_plane_colorop_replace_blob(plane_state,
+								    intel_colorop,
+								    blob);
+#endif
 			}
 		}
 		iter_colorop = iter_colorop->next;

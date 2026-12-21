@@ -177,8 +177,10 @@ static int assign_node_params(struct xe_device *xe, struct drm_ras_node *node,
 	if (severity == DRM_XE_RAS_ERR_SEV_CORRECTABLE) {
 		node->query_error_counter = query_correctable_error_counter;
 		node->clear_error_counter = clear_correctable_error_counter;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 		node->query_error_threshold = query_correctable_error_threshold;
 		node->set_error_threshold = set_correctable_error_threshold;
+#endif
 	} else {
 		node->query_error_counter = query_uncorrectable_error_counter;
 		node->clear_error_counter = clear_uncorrectable_error_counter;
@@ -241,6 +243,7 @@ null_info:
  */
 void xe_drm_ras_event(struct xe_device *xe, u32 component, u32 severity, u32 value)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 	struct xe_drm_ras *ras = &xe->ras;
 	struct xe_drm_ras_counter *info;
 	struct drm_ras_node *node;
@@ -263,6 +266,7 @@ void xe_drm_ras_event(struct xe_device *xe, u32 component, u32 severity, u32 val
 	if (ret)
 		drm_err_ratelimited(&xe->drm, "drm-ras error-event failed: %d for %s %s\n", ret,
 				    info[component].name, error_severity[severity]);
+#endif
 }
 
 /**

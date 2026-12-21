@@ -321,7 +321,11 @@ static u8 handle_core_compute_errors(struct xe_ras_error_array *arr)
 
 static void punit_error_handler(struct xe_device *xe)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 	xe_device_declare_wedged(xe, DRM_WEDGE_RECOVERY_COLD_RESET);
+#else
+	(void)xe;
+#endif
 }
 
 static u8 handle_soc_internal_errors(struct xe_device *xe, struct xe_ras_error_array *arr)

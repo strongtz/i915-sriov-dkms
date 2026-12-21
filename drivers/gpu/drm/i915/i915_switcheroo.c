@@ -5,7 +5,9 @@
 
 #include <linux/vga_switcheroo.h>
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 #include <drm/drm_client_event.h>
+#endif
 #include <drm/drm_print.h>
 
 #include "display/intel_display_device.h"
@@ -59,6 +61,7 @@ static bool i915_switcheroo_can_switch(struct pci_dev *pdev)
 		atomic_read(&i915->drm.open_count) == 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 static void i915_switcheroo_pre_switch(struct pci_dev *pdev)
 {
 	struct drm_i915_private *i915 = pdev_to_i915(pdev);
@@ -72,6 +75,13 @@ static const struct vga_switcheroo_client_ops i915_switcheroo_ops = {
 	.can_switch = i915_switcheroo_can_switch,
 	.pre_switch = i915_switcheroo_pre_switch,
 };
+#else
+static const struct vga_switcheroo_client_ops i915_switcheroo_ops = {
+	.set_gpu_state = i915_switcheroo_set_state,
+	.reprobe = NULL,
+	.can_switch = i915_switcheroo_can_switch,
+};
+#endif
 
 int i915_switcheroo_register(struct drm_i915_private *i915)
 {

@@ -38,7 +38,11 @@
 #include <linux/vga_switcheroo.h>
 
 #include <drm/clients/drm_client_setup.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 #include <drm/clients/drm_fbdev_helper.h>
+#else
+#include <drm/drm_fb_helper.h>
+#endif
 #include <drm/intel/display_parent_interface.h>
 #include <drm/drm_crtc.h>
 #include <drm/drm_crtc_helper.h>

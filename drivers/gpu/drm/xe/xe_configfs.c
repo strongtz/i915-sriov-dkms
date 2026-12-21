@@ -979,6 +979,7 @@ static struct configfs_item_operations xe_config_device_ops = {
 	.release	= xe_config_device_release,
 };
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 static bool xe_config_device_is_visible(struct config_item *item,
 					const struct configfs_attribute *attr, int n)
 {
@@ -996,6 +997,25 @@ static bool xe_config_device_is_visible(struct config_item *item,
 
 	return true;
 }
+#else
+static bool xe_config_device_is_visible(struct config_item *item,
+					struct configfs_attribute *attr, int n)
+{
+	struct xe_config_group_device *dev = to_xe_config_group_device(item);
+
+	if (attr == &attr_survivability_mode) {
+		if (!dev->desc->is_dgfx || dev->desc->platform < XE_BATTLEMAGE)
+			return false;
+	}
+
+	if (attr == &attr_disable_vram_page_offline) {
+		if (!dev->desc->is_dgfx || dev->desc->platform != XE_CRESCENTISLAND)
+			return false;
+	}
+
+	return true;
+}
+#endif
 
 static struct configfs_group_operations xe_config_device_group_ops = {
 	.is_visible	= xe_config_device_is_visible,
@@ -1079,6 +1099,7 @@ static struct configfs_attribute *xe_config_sriov_attrs[] = {
 	NULL,
 };
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 static bool xe_config_sriov_is_visible(struct config_item *item,
 				       const struct configfs_attribute *attr, int n)
 {
@@ -1091,6 +1112,20 @@ static bool xe_config_sriov_is_visible(struct config_item *item,
 
 	return true;
 }
+#else
+static bool xe_config_sriov_is_visible(struct config_item *item,
+				       struct configfs_attribute *attr, int n)
+{
+	struct xe_config_group_device *dev = to_xe_config_group_device(item->ci_parent);
+
+	if (attr == &sriov_attr_max_vfs && dev->mode != XE_SRIOV_MODE_PF)
+		return false;
+	if (attr == &sriov_attr_admin_only_pf && dev->mode != XE_SRIOV_MODE_PF)
+		return false;
+
+	return true;
+}
+#endif
 
 static struct configfs_group_operations xe_config_sriov_group_ops = {
 	.is_visible	= xe_config_sriov_is_visible,
