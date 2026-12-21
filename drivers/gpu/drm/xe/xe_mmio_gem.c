@@ -178,6 +178,14 @@ static int xe_mmio_gem_mmap(struct drm_gem_object *base, struct vm_area_struct *
 	if ((vma->vm_flags & VM_SHARED) == 0)
 		return -EINVAL;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
+	if (vma->vm_flags & VM_EXEC)
+		return -EINVAL;
+
+	vma->vm_page_prot = pgprot_noncached(vma_get_page_prot(vma));
+	vm_flags_mod(vma, VM_IO | VM_PFNMAP | VM_DONTEXPAND | VM_DONTDUMP |
+		     VM_NORESERVE, VM_MAYEXEC);
+#else
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
 	vma->vm_page_prot = pgprot_noncached(vma_get_page_prot(vma));
 #else
@@ -185,6 +193,7 @@ static int xe_mmio_gem_mmap(struct drm_gem_object *base, struct vm_area_struct *
 #endif
 	vm_flags_set(vma, VM_IO | VM_PFNMAP | VM_DONTEXPAND | VM_DONTDUMP |
 		     VM_DONTCOPY | VM_NORESERVE);
+#endif
 
 	/* Defer actual mapping to the fault handler. */
 	return 0;

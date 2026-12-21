@@ -1830,7 +1830,6 @@ static void __intel_display_device_info_runtime_init(struct intel_display *displ
 	 * state the PF left it in, like Xe does in vf_update_device_info().
 	 */
 	if (IS_SRIOV_VF(i915)) {
-		drm_info(&i915->drm, "SR-IOV VF: display support disabled\n");
 		goto display_fused_off;
 	}
 #endif

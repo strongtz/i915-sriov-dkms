@@ -215,11 +215,6 @@ static void drm_pagemap_get_devmem_page(struct page *page,
 			       order);
 	folio_set_zone_device_data(page_folio(page), drm_pagemap_zdd_get(zdd));
 #else
-	/*
-	 * No compound device-private folio support on this kernel: the
-	 * MIGRATE_VMA_SELECT_COMPOUND flag is never set below, so
-	 * migrate_vma_setup() never hands back an order > 0 here.
-	 */
 	page->zone_device_data = drm_pagemap_zdd_get(zdd);
 	zone_device_page_init(page);
 #endif
@@ -1053,6 +1048,7 @@ free_pages:
 
 		put_page(page);
 		mpfn[i] = 0;
+
 next_put:
 		i += NR_PAGES(order);
 	}
@@ -1593,11 +1589,12 @@ static void drm_pagemap_folio_split(struct folio *orig_folio, struct folio *new_
 static const struct dev_pagemap_ops drm_pagemap_pagemap_ops = {
 #ifdef IDB_DRM_PAGEMAP_COMPOUND_FOLIO
 	.folio_free = drm_pagemap_folio_free,
+	.migrate_to_ram = drm_pagemap_migrate_to_ram,
 	.folio_split = drm_pagemap_folio_split,
 #else
 	.page_free = drm_pagemap_page_free,
-#endif
 	.migrate_to_ram = drm_pagemap_migrate_to_ram,
+#endif
 };
 
 /**
@@ -1656,6 +1653,21 @@ struct drm_pagemap *drm_pagemap_page_to_dpagemap(struct page *page)
 	return zdd->devmem_allocation->dpagemap;
 }
 EXPORT_SYMBOL_GPL(drm_pagemap_page_to_dpagemap);
+
+/**
+ * drm_pagemap_page_to_devmem() - Return the devmem allocation backing a page
+ * @page: The struct page.
+ *
+ * Return: The &drm_pagemap_devmem backing @page. Undefined if @page was not
+ * populated from a &drm_pagemap.
+ */
+struct drm_pagemap_devmem *drm_pagemap_page_to_devmem(struct page *page)
+{
+	struct drm_pagemap_zdd *zdd = drm_pagemap_page_zone_device_data(page);
+
+	return zdd->devmem_allocation;
+}
+EXPORT_SYMBOL_GPL(drm_pagemap_page_to_devmem);
 
 /**
  * drm_pagemap_populate_mm() - Populate a virtual range with device memory pages
