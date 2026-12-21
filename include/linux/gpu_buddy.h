@@ -39,4 +39,46 @@
 #endif
 #endif
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 2, 0) && \
+    LINUX_VERSION_CODE < KERNEL_VERSION(7, 3, 0)
+static inline struct gpu_buddy_block *
+gpu_buddy_allocated_addr_to_block(struct gpu_buddy *mm, u64 addr)
+{
+	LIST_HEAD(dfs);
+	struct gpu_buddy_block *block;
+	u64 end = addr + mm->chunk_size - 1;
+	int i;
+
+	for (i = 0; i < mm->n_roots; ++i)
+		list_add_tail(&mm->roots[i]->tmp_link, &dfs);
+
+	do {
+		u64 block_start, block_end;
+
+		block = list_first_entry_or_null(&dfs, struct gpu_buddy_block,
+						 tmp_link);
+		if (!block)
+			break;
+
+		list_del(&block->tmp_link);
+		block_start = gpu_buddy_block_offset(block);
+		block_end = block_start + gpu_buddy_block_size(mm, block) - 1;
+
+		if (end < block_start || addr > block_end)
+			continue;
+
+		if ((block->header & GPU_BUDDY_HEADER_STATE) ==
+		    GPU_BUDDY_ALLOCATED)
+			return block;
+		if (gpu_buddy_block_is_free(block))
+			return NULL;
+
+		list_add(&block->right->tmp_link, &dfs);
+		list_add(&block->left->tmp_link, &dfs);
+	} while (1);
+
+	return ERR_PTR(-ENXIO);
+}
+#endif
+
 #endif

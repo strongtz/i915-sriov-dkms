@@ -13,6 +13,8 @@ intel_sriov_compat-y += v7.0/dmabuf_dma_fence.o \
 intel_sriov_compat-y += v7.1/bitmap.o \
 			v7.1/drm_suballoc.o 
 
+intel_sriov_compat-y += v7.4/drm_timeout.o
+
 intel_sriov_compat-y += drm_gpusvm/drm_gpusvm.o \
 			drm_gpusvm/drm_pagemap.o \
 			drm_gpusvm/drm_pagemap_util.o

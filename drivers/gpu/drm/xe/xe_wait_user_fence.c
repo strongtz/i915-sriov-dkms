@@ -7,11 +7,7 @@
 
 #include <drm/drm_device.h>
 #include <drm/drm_file.h>
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
 #include <drm/drm_timeout.h>
-#else
-#include <drm/drm_utils.h>
-#endif
 #include <uapi/drm/xe_drm.h>
 
 #include "xe_device.h"
