@@ -1,6 +1,7 @@
 #ifndef __BACKPORT_LINUX_GPU_BUDDY_H__
 #define __BACKPORT_LINUX_GPU_BUDDY_H__
 #if __has_include_next(<linux/gpu_buddy.h>)
+#define IDB_GPU_BUDDY_NATIVE
 #include_next <linux/gpu_buddy.h>
 #else
 #include <drm/drm_buddy.h>
@@ -39,8 +40,8 @@
 #endif
 #endif
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 2, 0) && \
-    LINUX_VERSION_CODE < KERNEL_VERSION(7, 3, 0)
+#ifdef IDB_GPU_BUDDY_NATIVE
+#if LINUX_VERSION_CODE < KERNEL_VERSION(7, 3, 0)
 static inline struct gpu_buddy_block *
 gpu_buddy_allocated_addr_to_block(struct gpu_buddy *mm, u64 addr)
 {
@@ -79,6 +80,7 @@ gpu_buddy_allocated_addr_to_block(struct gpu_buddy *mm, u64 addr)
 
 	return ERR_PTR(-ENXIO);
 }
+#endif
 #endif
 
 #endif

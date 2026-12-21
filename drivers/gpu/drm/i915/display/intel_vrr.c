@@ -1365,7 +1365,7 @@ retry:
 	/* Mark mode as changed to trigger a pipe recompute + update() */
 	crtc_state->uapi.mode_changed = true;
 
-	ret = drm_atomic_commit(state);
+	ret = __idb_shim_drm_atomic_commit(state);
 out:
 	if (ret == -EDEADLK) {
 		drm_atomic_commit_clear(state);
